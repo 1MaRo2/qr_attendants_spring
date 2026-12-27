@@ -80,6 +80,30 @@ class ApiFlowTest {
                 .content("{\"MId\":\"" + topicDbId + "\",\"Name\":\"Lecture 1 updated\"}"))
                 .andExpect(status().isOk());
         assertEquals("Lecture 1 updated", getJson("/getStonetopic?MId=" + topicDbId, superToken).get("Str").get("Name").asText());
+
+        // Attendance: student self check-in via QR, duplicate/unassigned guards, admin delete
+        String studentInitialToken = postJson("/logIn", "{\"Email\":\"stu@test.com\",\"Password\":\"pass123\"}", null).get("token").asText();
+        JsonNode checkIn = postJson("/checkIn", "{\"sID\":10,\"QR\":\"1-100\"}", studentInitialToken);
+        assertEquals("Attendance recorded", checkIn.get("message").asText());
+        String attendanceId = checkIn.get("attendance").get("_id").asText();
+        assertEquals(1, getJson("/getAttendance?sID=10", studentInitialToken).get("Str").size());
+        assertEquals(1, getJson("/getAttendance?MId=" + matDbId, superToken).get("Str").size());
+        mvc.perform(post("/checkIn").contentType(MediaType.APPLICATION_JSON)
+                .header("Authorization", "Bearer " + studentInitialToken)
+                .content("{\"sID\":10,\"QR\":\"1-100\"}"))
+                .andExpect(status().isConflict());
+        postJson("/addStudent", "{\"ID\":11,\"Name\":\"Other\",\"Email\":\"other@test.com\",\"Level\":1,\"Password\":\"pass123\"}", superToken);
+        String otherStudentToken = postJson("/logIn", "{\"Email\":\"other@test.com\",\"Password\":\"pass123\"}", null).get("token").asText();
+        mvc.perform(post("/checkIn").contentType(MediaType.APPLICATION_JSON)
+                .header("Authorization", "Bearer " + otherStudentToken)
+                .content("{\"sID\":11,\"QR\":\"1-100\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete("/removeAttendance").contentType(MediaType.APPLICATION_JSON)
+                .header("Authorization", "Bearer " + superToken)
+                .content("{\"ID\":\"" + attendanceId + "\"}"))
+                .andExpect(status().isOk());
+        assertEquals(0, getJson("/getAttendance?MId=" + matDbId, superToken).get("Str").size());
+
         mvc.perform(delete("/removetopic").contentType(MediaType.APPLICATION_JSON)
                 .header("Authorization", "Bearer " + superToken)
                 .content("{\"Name\":\"Lecture 1 updated\",\"Mat_ref\":\"" + matDbId + "\"}"))

@@ -277,3 +277,48 @@ Implemented a focused cleanup while preserving original route paths.
 - Verified with H2 (PostgreSQL compatibility mode), not yet run against a real PostgreSQL server.
 - To test live: create a PostgreSQL database, set `DB_URL`/`DB_USERNAME`/`DB_PASSWORD`/`JWT_SECRET`, run `mvn spring-boot:run`, then smoke-test `/app`, `/add_S_Admin`, `/logIn`, and protected endpoints.
 - Consider adding Flyway/Liquibase migrations before production (`JPA_DDL_AUTO=validate`).
+
+## Session update (continued, 2026-12-27) - Live PostgreSQL verification, migrations, attendance, Docker
+
+### Request
+- User installed PostgreSQL locally and wanted to "test everything", then "lets do them in order" for the next-step list:
+  1. Commit & push the redesign
+  2. Secrets hygiene / rotation
+  3. Flyway migrations + `ddl-auto=validate`
+  4. Attendance check-in endpoint
+  5. Docker Compose local setup
+  6. Clean test data
+
+### What was done
+
+#### 1. Committed & pushed PostgreSQL redesign
+- `c7e338d` ("Redesign backend with PostgreSQL and Spring Data JPA") pushed to `https://github.com/1MaRo2/qr_attendants_spring.git`.
+
+#### 2. Live PostgreSQL smoke test + secrets hygiene
+- Local PostgreSQL 19 (`F:\Projcets\post`, port 5432, DB `qr_attendants`) used for live testing.
+- Verified full API flow against real Postgres: health, bootstrap super admin, login/JWT, admin/student/doctor/material creation, assignments, topic CRUD, password change, logout, 401/403/409 guards.
+- Added `.env.example` and README secrets/rotation guidance; no credentials committed to the repo.
+
+#### 3. Flyway migrations
+- Added `org.flywaydb:flyway-core` and `src/main/resources/db/migration/V1__init.sql` matching the Hibernate schema (tables, PKs, FKs, unique constraints, indexes).
+- Default `JPA_DDL_AUTO=validate`; `spring.flyway.baseline-on-migrate=true` baselines existing Hibernate-created dev DBs; tests disable Flyway and use H2 `create-drop`.
+- Verified on a fresh DB: Flyway V1 applied and Hibernate validation passed.
+
+#### 4. Attendance check-in endpoints (new functionality)
+- Added `AttendanceRepository`, `AttendanceService`, `AttendanceController`:
+  - `POST /checkIn` (`sID`, `QR` or topic `MId`): resolves topic by QR, checks student enrollment in topic's material, prevents duplicates (409), students can only check in themselves (403 otherwise).
+  - `GET /getAttendance` (`?sID=`, `?topicId=`, `?MId=`; students see only own records).
+  - `DELETE /removeAttendance` (`ID`, roles 1,2).
+- Extended `ApiFlowTest` with attendance check-in, duplicate/enrollment guards, and deletion; `mvn clean package` passes.
+- Live Postgres test confirmed check-in via QR (`1-100`), attendance read, duplicate 409, and delete.
+
+#### 5. Docker local stack
+- Added `Dockerfile` (multi-stage Maven build + JRE 17) and `docker-compose.yml` (postgres:16 + app with healthcheck and `pgdata` volume), plus README quick-start.
+
+#### 6. Cleaned test data
+- Dropped temporary `qr_attendants_flyway_check` DB; truncated all business tables in `qr_attendants` (Flyway history intact, schema ready, zero rows).
+- App stopped after testing.
+
+### Status / next steps
+- All six items completed; working tree has steps 2-6 changes ready to commit.
+- Reminder: rotate the Postgres/JWT secrets shared during testing before any real use.

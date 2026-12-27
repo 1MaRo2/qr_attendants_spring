@@ -10,4 +10,5 @@ public interface TopicRepository extends JpaRepository<Topic, Long> {
     List<Topic> findByMaterialId(Long materialId);
     Optional<Topic> findByNameAndMaterialId(String name, Long materialId);
     Optional<Topic> findByTopicCode(String topicCode);
+    Optional<Topic> findByQr(String qr);
 }

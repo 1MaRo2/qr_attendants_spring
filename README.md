@@ -43,6 +43,7 @@ materials (id PK, material_code UNIQUE, name, code, level, created_at, updated_a
 pom.xml
 src/main/
 ├── resources/application.properties
+├── resources/db/migration/V1__init.sql
 └── java/com/qr/attendants/
     ├── QrAttendantsApplication.java
     ├── config/SecurityConfig.java
@@ -52,24 +53,38 @@ src/main/
     │   ├── AdminController.java
     │   ├── DoctorController.java
     │   ├── StudentController.java
+    │   ├── AttendanceController.java
     │   └── MatrialController.java (placeholder)
     ├── service/
     │   ├── EntityResolver.java
     │   ├── UserService.java
     │   ├── AdminService.java
     │   ├── DoctorService.java
-    │   └── StudentService.java
+    │   ├── StudentService.java
+    │   └── AttendanceService.java
     ├── security/{JwtUtil.java,AuthGuard.java}
     ├── exception/{ApiException.java,GlobalExceptionHandler.java}
     ├── model/{User,Material,Topic,StudentMaterial,DoctorMaterial,StudentAttendance}.java
     └── repository/{UserRepository,MaterialRepository,TopicRepository,
-                    StudentMaterialRepository,DoctorMaterialRepository}.java
+                    StudentMaterialRepository,DoctorMaterialRepository,
+                    AttendanceRepository}.java
 src/test/
 ├── resources/application-test.properties
 └── java/com/qr/attendants/ApiFlowTest.java
 ```
 
-## Run
+## Quick start with Docker Compose
+
+```bash
+# set real secrets first (PowerShell example)
+$env:DB_PASSWORD="your-db-password"
+$env:JWT_SECRET="a-long-random-secret-at-least-32-chars"
+docker compose up --build
+```
+
+Starts PostgreSQL 16 and the app (`http://localhost:5000`) with Flyway migrations applied automatically. Data persists in the `pgdata` volume.
+
+## Run locally
 
 ### Prerequisites
 - JDK 17+
@@ -88,7 +103,9 @@ $env:PORT="5000"
 $env:JWT_SECRET="replace-with-a-long-random-secret"
 ```
 
-Other settings: `JPA_DDL_AUTO` (default `update`; use `validate` once your schema is managed by migrations) and `JWT_EXPIRATION_MS` (default `86400000`).
+Other settings: `JPA_DDL_AUTO` (default `validate` — schema is managed by Flyway migrations in `src/main/resources/db/migration`), `FLYWAY_ENABLED` (default `true`), and `JWT_EXPIRATION_MS` (default `86400000`).
+
+**Secrets:** see `.env.example` for the full list of environment variables. Never commit real `DB_PASSWORD` or `JWT_SECRET` values; `.env` is gitignored. The defaults in `application.properties` are for local development only. If a password was shared or exposed, rotate it (in PostgreSQL: `ALTER USER postgres WITH PASSWORD 'new-password';`) and update `DB_PASSWORD`.
 
 ### Start the app
 
@@ -99,7 +116,7 @@ mvn clean package
 java -jar target/qr-attendants-1.0.0.jar
 ```
 
-Tables are created automatically on first startup via Hibernate `ddl-auto=update`. The server listens on `http://localhost:5000` by default.
+Flyway applies `V1__init.sql` on first startup (existing Hibernate-created databases are baselined automatically), and Hibernate validates the schema (`ddl-auto=validate`). The server listens on `http://localhost:5000` by default.
 
 ## API endpoints
 
@@ -137,12 +154,23 @@ All protected endpoints require `Authorization: Bearer <token>`.
 - `GET /getStAlltopic` (roles 1,2,3,4; `MId` = material DB id or legacy code)
 - `GET /getStonetopic` (roles 1,2,3,4; `MId` = topic DB id or legacy code)
 
+### Attendance (new — QR check-in)
+- `POST /checkIn` body `{ "sID": 10, "QR": "1-100" }` (or `"MId"` = topic DB id/legacy code); roles 1,2,3,4, students can only check in themselves. Requires the student to be assigned to the topic's material; duplicate check-ins return 409.
+- `GET /getAttendance` (roles 1,2,3,4; optional `?sID=`, `?topicId=`, `?MId=` = material DB id/code; students see only their own records)
+- `DELETE /removeAttendance` (roles 1,2) body `{ "ID": "<attendance _id>" }`
+
+## Local files
+
+- `Dockerfile` and `docker-compose.yml` provide an optional one-command local stack (Postgres + app).
+- `.env.example` lists all configuration variables.
+
 ## Notes
 
 - Route paths are preserved. GET/DELETE endpoints still accept request bodies (original behavior) and also accept query parameters where convenient.
 - Errors return structured JSON `{ "status": "error", "message": "..." }` with proper HTTP status codes (400/401/403/404/405/409/500).
 - Passwords are BCrypt-hashed and omitted from login/profile responses.
 - Database-level constraints (unique codes/emails, foreign keys, unique topic names per material, unique attendance per student/topic) back up service-level validation.
+- Attendance check-in is a new endpoint (the original API had no attendance routes despite defining an attendance model).
 
 ## Tests
 

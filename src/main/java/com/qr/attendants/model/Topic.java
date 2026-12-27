@@ -1,41 +1,62 @@
 package com.qr.attendants.model;
 
-import org.springframework.data.annotation.Id;
-import org.springframework.data.mongodb.core.mapping.Document;
-import org.springframework.data.mongodb.core.mapping.Field;
-
+import jakarta.persistence.*;
 import java.time.Instant;
 
-@Document(collection = "topics")
+@Entity
+@Table(name = "topics", uniqueConstraints = @UniqueConstraint(name = "uk_topic_name_material", columnNames = {"name", "material_id"}))
 public class Topic {
     @Id
-    private String id;
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
 
-    @Field("ID")
-    private String topicId;
+    /** Legacy "ID" field (string counter from the original app). */
+    @Column(name = "topic_code")
+    private String topicCode;
 
-    @Field("Name")
+    @Column(name = "name", nullable = false)
     private String name;
 
-    @Field("QR")
+    @Column(name = "qr", nullable = false)
     private String qr;
 
-    @Field("Mat_ref")
-    private String matRef;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "material_id", nullable = false)
+    private Material material;
 
+    @Column(name = "created_at")
     private Instant createdAt;
+
+    @Column(name = "updated_at")
     private Instant updatedAt;
 
-    public String getId() { return id; }
-    public void setId(String id) { this.id = id; }
-    public String getTopicId() { return topicId; }
-    public void setTopicId(String topicId) { this.topicId = topicId; }
+    @PrePersist
+    void onCreate() {
+        Instant now = Instant.now();
+        if (createdAt == null) createdAt = now;
+        if (updatedAt == null) updatedAt = now;
+    }
+
+    @PreUpdate
+    void onUpdate() {
+        updatedAt = Instant.now();
+    }
+
+    /** Safe for JSON serialization outside a transaction. */
+    public String getMatRef() {
+        return material == null ? null : String.valueOf(material.getId());
+    }
+
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
+    public String getTopicCode() { return topicCode; }
+    public void setTopicCode(String topicCode) { this.topicCode = topicCode; }
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
     public String getQr() { return qr; }
     public void setQr(String qr) { this.qr = qr; }
-    public String getMatRef() { return matRef; }
-    public void setMatRef(String matRef) { this.matRef = matRef; }
+    public Material getMaterial() { return material; }
+    public void setMaterial(Material material) { this.material = material; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

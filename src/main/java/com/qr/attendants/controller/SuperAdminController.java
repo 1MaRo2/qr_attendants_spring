@@ -1,7 +1,7 @@
 package com.qr.attendants.controller;
 
 import com.qr.attendants.exception.ApiException;
-import com.qr.attendants.repository.SuperAdminRepository;
+import com.qr.attendants.repository.UserRepository;
 import com.qr.attendants.security.AuthGuard;
 import com.qr.attendants.service.AdminService;
 import org.springframework.http.HttpStatus;
@@ -14,12 +14,12 @@ import java.util.Map;
 public class SuperAdminController {
     private final AdminService adminService;
     private final AuthGuard authGuard;
-    private final SuperAdminRepository superAdminRepository;
+    private final UserRepository userRepository;
 
-    public SuperAdminController(AdminService adminService, AuthGuard authGuard, SuperAdminRepository superAdminRepository) {
+    public SuperAdminController(AdminService adminService, AuthGuard authGuard, UserRepository userRepository) {
         this.adminService = adminService;
         this.authGuard = authGuard;
-        this.superAdminRepository = superAdminRepository;
+        this.userRepository = userRepository;
     }
 
     @PostMapping("/addAdmin")
@@ -37,7 +37,7 @@ public class SuperAdminController {
     @PostMapping("/add_S_Admin")
     public ResponseEntity<?> addSuperAdmin(@RequestBody(required = false) Map<String, Object> body) {
         // Bootstrap: allow creating the first super admin when none exists. After that, require super-admin auth.
-        if (superAdminRepository.count() > 0) {
+        if (userRepository.countByRole(1) > 0) {
             authGuard.requireRole(1);
         }
         if (body == null) throw new ApiException(HttpStatus.BAD_REQUEST, "Request body is required");
